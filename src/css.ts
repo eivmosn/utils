@@ -1,17 +1,35 @@
+const NUMERIC_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+
 /**
- * 给数字或数字字符串补上单位
+ * 给数值或数值字符串补上单位
  *
- * 非数字（`NaN`）按 `0` 处理；字符串会先 `parseFloat`，原有单位会被丢弃后重拼 `unit`。
+ * - 数字 / 纯数字字符串：追加 `unit`（默认 `'px'`）
+ * - 已带单位或任意 CSS 值（`'10rem'`、`'100%'`、`'calc(...)'`、`'auto'`）：原样返回
+ * - `null` / `undefined` / 空字符串 / `NaN` / `Infinity`：返回 `''`
  *
- * @param value 数值或含数字的字符串
- * @param unit 单位，默认 `'px'`
+ * @param value 数值或 CSS 值字符串
+ * @param unit 需要补的单位，默认 `'px'`
  * @example
- * normalizeUnit(10)         // '10px'
- * normalizeUnit('1.5', 'em') // '1.5em'
- * normalizeUnit('1.5rem')    // '1.5px'
- * normalizeUnit('abc')       // '0px'
+ * normalizeUnit(10)           // '10px'
+ * normalizeUnit('1.5', 'em')  // '1.5em'
+ * normalizeUnit('1.5rem')     // '1.5rem'（保留原单位）
+ * normalizeUnit('100%')       // '100%'
+ * normalizeUnit('auto')       // 'auto'
+ * normalizeUnit(null)         // ''
  */
-export function normalizeUnit(value: string | number, unit = 'px') {
-  const toNumber = typeof value === 'string' ? Number.parseFloat(value) : value
-  return `${Number.isNaN(toNumber) ? 0 : toNumber}${unit}`
+export function normalizeUnit(value: string | number | null | undefined, unit = 'px'): string {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? `${value}${unit}` : ''
+  }
+  const text = value.trim()
+  if (text === '') {
+    return ''
+  }
+  if (NUMERIC_PATTERN.test(text)) {
+    return `${text}${unit}`
+  }
+  return text
 }

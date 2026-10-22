@@ -2,8 +2,62 @@
  * 通用工具：路径读写、类型判断、数组与树处理等与具体领域无关的纯函数
  */
 
+const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
+const ARRAY_INDEX_PATTERN = /^(?:0|[1-9]\d*)$/
+
+function isObjectLike(value: unknown): value is Record<PropertyKey, any> {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
+
+function normalizeBracketKey(raw: string): string {
+  const trimmed = raw.trim()
+  const quote = trimmed[0]
+  if ((quote === "'" || quote === '"') && trimmed.endsWith(quote)) {
+    return trimmed.slice(1, -1)
+  }
+  return trimmed
+}
+
+function toPathKeys(path: string): string[] {
+  const keys: string[] = []
+  let current = ''
+  const pushCurrent = () => {
+    if (current !== '') {
+      keys.push(current)
+      current = ''
+    }
+  }
+  for (let i = 0; i < path.length; i++) {
+    const char = path[i]
+    if (char === '.') {
+      pushCurrent()
+      continue
+    }
+    if (char === '[') {
+      const end = path.indexOf(']', i + 1)
+      if (end !== -1) {
+        pushCurrent()
+        keys.push(normalizeBracketKey(path.slice(i + 1, end)))
+        i = end
+        continue
+      }
+    }
+    current += char
+  }
+  pushCurrent()
+  return keys
+}
+
+function isArrayIndex(key: string): boolean {
+  return ARRAY_INDEX_PATTERN.test(key) && Number(key) < 4294967295
+}
+
 /**
- * 按路径读取对象属性，路径支持 `a.b[0].c` 形式
+ * 按路径读取对象属性，只读取**自有属性**
+ *
+ * 路径支持 `a.b`、`a[0].b`、`a['b.c']` 形式。
+ * `__proto__` / `prototype` / `constructor` 段、以及原始类型的属性穿透一律返回 `defaultValue`；
+ * 路径为空时返回 `source` 本身。
  *
  * @param source 源对象
  * @param path 属性路径，数组下标用 `[]`，如 `'list[0].name'`
@@ -12,56 +66,101 @@
  * get({ a: { b: 1 } }, 'a.b')          // 1
  * get({ a: [{ b: 1 }] }, 'a[0].b')     // 1
  * get({}, 'a.b', 0)                    // 0
+ * get({}, '__proto__')                 // undefined（不会泄漏原型）
  */
 export function get<T extends object>(source: T, path: string, defaultValue: any = undefined) {
-  const keys = path.replace(/\[(\d+)\]/g, '.$1').split('.')
-  const result = keys.reduce((obj, key) => {
-    return Object(obj)[key]
-  }, source)
-  return result === undefined ? defaultValue : result
+  const keys = toPathKeys(path)
+  if (keys.length === 0) {
+    return source
+  }
+  let current: unknown = source
+  for (const key of keys) {
+    if (UNSAFE_PATH_SEGMENTS.has(key) || !isObjectLike(current) || !Object.hasOwn(current, key)) {
+      return defaultValue
+    }
+    current = current[key]
+  }
+  return current === undefined ? defaultValue : current
 }
 
 /**
- * 按路径写入对象属性，中间层级不存在时自动创建**普通对象**（不会创建数组）
+ * 按路径写入对象属性
+ *
+ * 中间层级不存在时自动创建：下一段是数字下标时创建数组，否则创建普通对象。
+ * 已存在的中间层如果类型不匹配（原始值 / 空对象但需要数组）会被替换。
+ * 路径包含 `__proto__` / `prototype` / `constructor` 时抛出 `TypeError`。
  *
  * @param source 源对象（原地修改）
  * @param path 属性路径，规则同 {@link get}
  * @param value 要写入的值
  * @example
  * const obj: any = {}
- * set(obj, 'a.b', 1)  // obj => { a: { b: 1 } }
- * set(obj, 'a.c', 2)  // obj => { a: { b: 1, c: 2 } }
+ * set(obj, 'a.b', 1)     // obj => { a: { b: 1 } }
+ * set(obj, 'list[0]', 2) // obj => { list: [2] }
  */
-export function set<T extends object>(source: T, path: string, value: any) {
-  const keys = path.replace(/\[(\d+)\]/g, '.$1').split('.')
-  const lastKey = keys.pop()
-  const target = keys.reduce((obj, key) => {
-    if (!Object.hasOwn(Object(obj), key)) Object(obj)[key] = {}
-    return Object(obj)[key]
-  }, source)
-  if (lastKey) target[lastKey as keyof T] = value
+export function set<T extends object>(source: T, path: string, value: any): void {
+  const keys = toPathKeys(path)
+  if (keys.length === 0) {
+    return
+  }
+  for (const key of keys) {
+    if (UNSAFE_PATH_SEGMENTS.has(key)) {
+      throw new TypeError(`set: unsafe path segment "${key}"`)
+    }
+  }
+  const lastKey = keys.pop()!
+  let target: any = source
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]
+    const nextKey = i + 1 < keys.length ? keys[i + 1] : lastKey
+    let next = target[key]
+    if (!isObjectLike(next)) {
+      next = isArrayIndex(nextKey) ? [] : {}
+      target[key] = next
+    } else if (isArrayIndex(nextKey) && !Array.isArray(next) && Object.keys(next).length === 0) {
+      next = []
+      target[key] = next
+    }
+    target = next
+  }
+  if (Array.isArray(target) && isArrayIndex(lastKey)) {
+    target[Number(lastKey)] = value
+  } else {
+    target[lastKey] = value
+  }
 }
 
 /**
- * 浅合并：把 `source` 中不为 `undefined` 的自有属性写入 `target`
+ * 浅合并：把 `source` 的自有属性写入 `target`
  *
- * 原地修改 `target` 并返回它，值不做递归合并。
+ * 默认忽略 `undefined`；传 `{ overwriteUndefined: true }` 时按 `Object.assign` 语义
+ * 用 `undefined` 覆盖目标值。`__proto__` / `prototype` / `constructor` 会被跳过，
+ * 避免原型污染。原地修改 `target` 并返回它，值不做递归合并。
  *
  * @param target 目标对象
  * @param source 来源对象
+ * @param options 合并选项
  * @example
- * merge({ a: 1 }, { a: undefined, b: 2 })  // { a: 1, b: 2 }
+ * merge({ a: 1 }, { a: undefined, b: 2 })                          // { a: 1, b: 2 }
+ * merge({ a: 1 }, { a: undefined }, { overwriteUndefined: true })  // { a: undefined }
  */
-export function merge<T extends object>(target: T, source: Partial<T>): T {
-  for (const key in source) {
-    if (Object.hasOwn(source, key)) {
-      const value = source[key]
-      if (value !== undefined) {
-        target[key as keyof T] = value
-      }
+export function merge<T extends object>(target: T, source: Partial<T>, options: MergeOptions = {}): T {
+  const overwriteUndefined = options.overwriteUndefined ?? false
+  for (const key of Object.keys(source)) {
+    if (UNSAFE_PATH_SEGMENTS.has(key)) {
+      continue
+    }
+    const value = (source as Record<string, unknown>)[key]
+    if (value !== undefined || overwriteUndefined) {
+      ;(target as Record<string, unknown>)[key] = value
     }
   }
   return target
+}
+
+export interface MergeOptions {
+  /** 是否用 `undefined` 覆盖目标对象的已有值，默认 `false`（忽略） */
+  overwriteUndefined?: boolean
 }
 
 /**
@@ -135,25 +234,35 @@ export function toTypeString(val: unknown): string {
 /**
  * 判断是否为空值
  *
- * `undefined`、`null`、`''`、`[]`、`{}` 视为空，函数一律视为非空。
+ * 默认 `undefined`、`null`、`''`、`[]`、`{}` 视为空，函数一律视为非空。
+ * 传 `{ emptyObject: false }` 时 `{}` 不再视为空（用于需要区分“未设置”和“空对象”的场景）。
  *
+ * @param val 待判断的值
+ * @param options 判定选项
  * @example
- * isEmptyValue([])        // true
- * isEmptyValue({})        // true
- * isEmptyValue('')        // true
- * isEmptyValue(() => {})  // false
+ * isEmptyValue([])                            // true
+ * isEmptyValue({})                            // true
+ * isEmptyValue({}, { emptyObject: false })    // false
+ * isEmptyValue('')                            // true
+ * isEmptyValue(() => {})                      // false
  */
-export function isEmptyValue<T>(val: T) {
+export function isEmptyValue<T>(val: T, options: IsEmptyValueOptions = {}) {
+  const emptyObject = options.emptyObject ?? true
   if (Array.isArray(val)) {
     return val.length === 0
   }
   if (toTypeString(val) === 'Object') {
-    return Object.keys(val as object).length === 0
+    return emptyObject && Object.keys(val as object).length === 0
   }
   if (typeof val === 'function') {
     return false
   }
   return val === undefined || val === null || val === ''
+}
+
+export interface IsEmptyValueOptions {
+  /** `{}` 是否视为空，默认 `true` */
+  emptyObject?: boolean
 }
 
 interface TreeNode<T> {

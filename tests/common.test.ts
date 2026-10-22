@@ -16,14 +16,29 @@ import {
 } from '../src/common'
 
 describe('get / set', () => {
-  it('按路径读取，支持数组下标', () => {
+  it('按路径读取，支持数组下标与 bracket key', () => {
     expect(get({ a: { b: 1 } }, 'a.b')).toBe(1)
     expect(get({ a: [{ b: 1 }] }, 'a[0].b')).toBe(1)
+    expect(get({ a: { b: 1 } }, 'a[b]')).toBe(1)
+    expect(get({ a: { b: 1 } }, "a['b']")).toBe(1)
   })
 
   it('取不到时返回默认值', () => {
     expect(get({ a: 1 }, 'b')).toBeUndefined()
     expect(get({ a: 1 }, 'a.b.c', 'x')).toBe('x')
+  })
+
+  it('只读自有属性，原型/原始类型穿透返回默认值', () => {
+    expect(get({}, '__proto__', 'fallback')).toBe('fallback')
+    expect(get({}, 'constructor', 'fallback')).toBe('fallback')
+    expect(get({}, 'prototype', 'fallback')).toBe('fallback')
+    expect(get(Object.create({ inherited: 1 }), 'inherited', 'fallback')).toBe('fallback')
+    expect(get({ s: 'abc' }, 's.length', 'fallback')).toBe('fallback')
+  })
+
+  it('空路径返回源对象', () => {
+    const source = { a: 1 }
+    expect(get(source, '')).toBe(source)
   })
 
   it('按路径写入，自动创建中间对象', () => {
@@ -33,19 +48,51 @@ describe('get / set', () => {
     expect(obj).toEqual({ a: { b: 1, c: 2 } })
   })
 
+  it('数字下标自动创建数组', () => {
+    const obj: any = {}
+    set(obj, 'list[0].name', 'a')
+    expect(Array.isArray(obj.list)).toBe(true)
+    expect(obj).toEqual({ list: [{ name: 'a' }] })
+  })
+
   it('写入已存在的数组下标', () => {
     const obj: any = { list: [1, 2, 3] }
     set(obj, 'list[1]', 9)
     expect(obj.list).toEqual([1, 9, 3])
   })
+
+  it('原始类型中间层会被替换', () => {
+    const obj: any = { a: 'x' }
+    set(obj, 'a.b', 1)
+    expect(obj).toEqual({ a: { b: 1 } })
+  })
+
+  it('拒绝不安全路径段', () => {
+    expect(() => set({}, '__proto__.x', 1)).toThrow(TypeError)
+    expect(() => set({}, 'constructor.prototype.x', 1)).toThrow(TypeError)
+    expect(() => set({}, 'prototype.x', 1)).toThrow(TypeError)
+  })
 })
 
 describe('merge', () => {
-  it('浅合并，忽略 undefined，原地修改并返回 target', () => {
+  it('默认浅合并，忽略 undefined，原地修改并返回 target', () => {
     const target: Record<string, number> = { a: 1, b: 2 }
     const result = merge(target, { a: undefined, b: 3, c: 4 })
     expect(result).toBe(target)
     expect(target).toEqual({ a: 1, b: 3, c: 4 })
+  })
+
+  it('overwriteUndefined 时按 Object.assign 语义覆盖', () => {
+    const target: Record<string, number | undefined> = { a: 1 }
+    merge(target, { a: undefined, b: 2 }, { overwriteUndefined: true })
+    expect(target).toEqual({ a: undefined, b: 2 })
+  })
+
+  it('跳过不安全键，避免原型污染', () => {
+    const target: any = {}
+    merge(target, JSON.parse('{"__proto__":{"polluted":true}}'))
+    expect(({} as any).polluted).toBeUndefined()
+    expect(Object.getPrototypeOf(target)).toBe(Object.prototype)
   })
 })
 
@@ -88,7 +135,7 @@ describe('toTypeString', () => {
 })
 
 describe('isEmptyValue', () => {
-  it('空值判定', () => {
+  it('默认空值判定', () => {
     expect(isEmptyValue(undefined)).toBe(true)
     expect(isEmptyValue(null)).toBe(true)
     expect(isEmptyValue('')).toBe(true)
@@ -96,6 +143,11 @@ describe('isEmptyValue', () => {
     expect(isEmptyValue({})).toBe(true)
     expect(isEmptyValue(() => {})).toBe(false)
     expect(isEmptyValue(0)).toBe(false)
+  })
+
+  it('emptyObject: false 时 {} 视为非空', () => {
+    expect(isEmptyValue({}, { emptyObject: false })).toBe(false)
+    expect(isEmptyValue([], { emptyObject: false })).toBe(true)
   })
 })
 

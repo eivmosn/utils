@@ -5,17 +5,34 @@ const list = [{ n: 1 }, { n: 2 }, { n: 3 }]
 const empty: { n: number }[] = []
 
 describe('math', () => {
-  it('sum 求和', () => {
+  it('sum 求和（数组 + 字段）', () => {
     expect(sum(list, 'n')).toBe(6)
   })
 
-  it('avg 求平均', () => {
+  it('sum 支持数组根值与变参', () => {
+    expect(sum([1, 2, 3])).toBe(6)
+    expect(sum(1, 2, 3)).toBe(6)
+    expect(sum()).toBe(0)
+  })
+
+  it('sum 跳过非数值项', () => {
+    expect(sum([1, undefined, '', 2] as any[])).toBe(3)
+    expect(sum([{ n: 1 }, undefined, { n: 2 }] as any[], 'n')).toBe(3)
+  })
+
+  it('avg 求平均（忽略非数值项）', () => {
     expect(avg(list, 'n')).toBe(2)
+    expect(avg([1, 2, 3])).toBe(2)
+    expect(avg([1, undefined, 3] as any[])).toBe(2)
+    expect(avg([])).toBeNaN()
   })
 
   it('getMaxNumber / getMinNumber', () => {
     expect(getMaxNumber(list, 'n')).toBe(3)
     expect(getMinNumber(list, 'n')).toBe(1)
+    expect(getMaxNumber(1, 2, 3)).toBe(3)
+    expect(getMinNumber(1, 2, 3)).toBe(1)
+    expect(getMaxNumber([1, undefined, 3] as any[])).toBe(3)
   })
 
   it('空数组边界', () => {
