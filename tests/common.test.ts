@@ -100,6 +100,25 @@ describe('uniq', () => {
   it('按字段去重，保留首次出现', () => {
     expect(uniq([{ id: 1 }, { id: 1 }, { id: 2 }], 'id')).toEqual([{ id: 1 }, { id: 2 }])
   })
+
+  it('数字/字符串/NaN/-0/symbol 与 Set 语义一致', () => {
+    const one = { id: 1 }
+    const stringOne = { id: '1' }
+    const duplicateOne = { id: 1 }
+    const nan1 = { id: Number.NaN }
+    const nan2 = { id: Number.NaN }
+    const zero = { id: 0 }
+    const negativeZero = { id: -0 }
+    const sym = Symbol('id')
+    const symbol1 = { id: sym }
+    const symbol2 = { id: sym }
+    const proto1 = { id: '__proto__' }
+    const proto2 = { id: '__proto__' }
+
+    expect(
+      uniq([one, stringOne, duplicateOne, nan1, nan2, zero, negativeZero, symbol1, symbol2, proto1, proto2], 'id'),
+    ).toEqual([one, stringOne, nan1, zero, symbol1, proto1])
+  })
 })
 
 describe('toArray', () => {
@@ -178,6 +197,17 @@ describe('toTree / flattenList / findNode', () => {
     const tree = toTree(list, options)
     expect(findNode(tree, (n: any) => n.id === 4)?.id).toBe(4)
     expect(findNode(tree, (n: any) => n.id === 99)).toBeUndefined()
+  })
+
+  it('深树查找不爆栈（迭代实现）', () => {
+    const root: any = { id: 0, children: [] }
+    let current = root
+    for (let i = 1; i <= 20_000; i++) {
+      const node: any = { id: i, children: [] }
+      current.children.push(node)
+      current = node
+    }
+    expect(findNode([root], (n: any) => n.id === 20_000)?.id).toBe(20_000)
   })
 
   it('子节点先于父节点出现也能正确挂载', () => {

@@ -1,8 +1,6 @@
 import type { Dayjs } from './dayjs'
 import dayjs from './dayjs'
 
-export * from './calendar'
-
 /** 日期入参：可被 dayjs 解析的任意值 */
 export type DateInput = string | number | Date | Dayjs | null | undefined
 

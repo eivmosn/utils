@@ -10,10 +10,36 @@
     "url": "git+https://github.com/eivmosn/utils.git"
   },
   "bugs": "https://github.com/eivmosn/utils/issues",
-  "keywords": [],
-  "sideEffects": false,
+  "homepage": "https://github.com/eivmosn/utils#readme",
+  "keywords": [
+    "typescript",
+    "javascript",
+    "utils"
+  ],
+  "sideEffects": [
+    "./dist/index.mjs",
+    "./dist/date/index.mjs",
+    "./dist/date/calendar.mjs",
+    "./dist/date/dayjs.mjs"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "browserslist": [
+    "chrome >= 80",
+    "edge >= 80",
+    "firefox >= 74",
+    "safari >= 13.1"
+  ],
   "exports": {
     ".": "./dist/index.mjs",
+    "./common": "./dist/common.mjs",
+    "./css": "./dist/css.mjs",
+    "./id": "./dist/id.mjs",
+    "./math": "./dist/math.mjs",
+    "./storage": "./dist/storage.mjs",
+    "./calendar": "./dist/date/calendar.mjs",
+    "./date": "./dist/date/index.mjs",
     "./vue": "./dist/vue/index.mjs",
     "./package.json": "./package.json"
   },
@@ -22,7 +48,7 @@
     "dist"
   ],
   "scripts": {
-    "test": "vitest",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "build": "tsdown",
     "lint": "oxlint",
@@ -31,7 +57,9 @@
     "format:check": "oxfmt --check",
     "check": "oxlint && oxfmt --check",
     "hooks": "simple-git-hooks",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "pnpm build",
+    "knip": "knip",
+    "prepare": "pnpm build"
   },
   "peerDependencies": {
     "vue": "^3.3.0"
@@ -43,19 +71,20 @@
   },
   "dependencies": {
     "dayjs": "^1.11.23",
-    "es-toolkit": "^1.52.0",
+    "es-toolkit": "^1.53.2",
     "lunisolar": "^2.6.0",
     "nanoid": "^6.0.2"
   },
   "devDependencies": {
+    "knip": "^6.46.1",
     "nano-staged": "^1.0.2",
     "oxfmt": "0.74.0",
     "oxlint": "1.89.0",
     "simple-git-hooks": "^2.14.0",
-    "tsdown": "^0.23.1",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.11",
-    "vue": "^3.5.43"
+    "tsdown": "^0.23.7",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12",
+    "vue": "^3.5.45"
   },
   "simple-git-hooks": {
     "pre-commit": "./node_modules/.bin/nano-staged"

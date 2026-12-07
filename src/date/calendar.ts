@@ -229,8 +229,10 @@ function chunkIntoWeeks(days: CalendarDay[]): CalendarDay[][] {
  * calendar.getCalendarData()  // CalendarDay[6][7]
  */
 export class Calendar {
-  private currentDate: Dayjs
-  private weekStart: WeekStart
+  // 用 declare 只做类型声明、不在运行时创建字段定义：
+  // target < ES2022 时普通类字段会被降级成 defineProperty helper，`declare` 可以避免多出 _virtual 运行时文件
+  declare private currentDate: Dayjs
+  declare private weekStart: WeekStart
 
   /**
    * @param options 配置，见 {@link CalendarOptions}

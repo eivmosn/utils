@@ -13,34 +13,42 @@ function toFiniteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-function collectFromArray<T>(arr: readonly T[], field: keyof T | undefined): number[] {
-  const values: number[] = []
-  for (const item of arr) {
-    const raw = field === undefined ? item : (item as any)?.[field]
-    const value = toFiniteNumber(raw)
-    if (value !== undefined) {
-      values.push(value)
-    }
-  }
-  return values
-}
-
-function collectFromArgs(args: readonly unknown[]): number[] {
-  const values: number[] = []
-  for (const arg of args) {
-    const value = toFiniteNumber(arg)
-    if (value !== undefined) {
-      values.push(value)
-    }
-  }
-  return values
-}
-
-function collectNumbers(first: unknown, rest: readonly unknown[]): number[] {
+/**
+ * 单遍遍历所有有效数值，避免为聚合分配中间数组
+ *
+ * `first` 是数组时按 `(arr, field?)` 处理；否则按变参 `(n1, n2, ...)` 处理。
+ */
+function eachNumber(first: unknown, rest: readonly unknown[], visit: (value: number) => void): void {
   if (Array.isArray(first)) {
-    return collectFromArray(first, rest[0] as string | undefined)
+    const field = rest[0] as string | undefined
+    if (field === undefined) {
+      for (let i = 0; i < first.length; i++) {
+        const value = toFiniteNumber(first[i])
+        if (value !== undefined) {
+          visit(value)
+        }
+      }
+    } else {
+      for (let i = 0; i < first.length; i++) {
+        const value = toFiniteNumber((first[i] as any)?.[field])
+        if (value !== undefined) {
+          visit(value)
+        }
+      }
+    }
+    return
   }
-  return collectFromArgs([first, ...rest])
+
+  const head = toFiniteNumber(first)
+  if (head !== undefined) {
+    visit(head)
+  }
+  for (let i = 0; i < rest.length; i++) {
+    const value = toFiniteNumber(rest[i])
+    if (value !== undefined) {
+      visit(value)
+    }
+  }
 }
 
 /**
@@ -57,7 +65,11 @@ function collectNumbers(first: unknown, rest: readonly unknown[]): number[] {
 export function sum(...numbers: number[]): number
 export function sum<T>(arr: readonly T[], field?: keyof T): number
 export function sum(first?: unknown, ...rest: unknown[]): number {
-  return collectNumbers(first, rest).reduce((acc, value) => acc + value, 0)
+  let total = 0
+  eachNumber(first, rest, value => {
+    total += value
+  })
+  return total
 }
 
 /**
@@ -74,17 +86,20 @@ export function sum(first?: unknown, ...rest: unknown[]): number {
 export function avg(...numbers: number[]): number
 export function avg<T>(arr: readonly T[], field?: keyof T): number
 export function avg(first?: unknown, ...rest: unknown[]): number {
-  const values = collectNumbers(first, rest)
-  if (values.length === 0) {
-    return Number.NaN
-  }
-  return values.reduce((acc, value) => acc + value, 0) / values.length
+  let total = 0
+  let count = 0
+  eachNumber(first, rest, value => {
+    total += value
+    count++
+  })
+  return count === 0 ? Number.NaN : total / count
 }
 
 /**
  * 取最大值
  *
  * 跳过非数值项；没有有效数值时返回 `-Infinity`。
+ * 使用循环而不是 `Math.max(...values)`，大数组不会爆调用栈。
  *
  * @example
  * getMaxNumber([{ n: 1 }, { n: 2 }], 'n') // 2
@@ -94,14 +109,20 @@ export function avg(first?: unknown, ...rest: unknown[]): number {
 export function getMaxNumber(...numbers: number[]): number
 export function getMaxNumber<T>(arr: readonly T[], field?: keyof T): number
 export function getMaxNumber(first?: unknown, ...rest: unknown[]): number {
-  const values = collectNumbers(first, rest)
-  return values.length === 0 ? Number.NEGATIVE_INFINITY : Math.max(...values)
+  let max = Number.NEGATIVE_INFINITY
+  eachNumber(first, rest, value => {
+    if (value > max) {
+      max = value
+    }
+  })
+  return max
 }
 
 /**
  * 取最小值
  *
  * 跳过非数值项；没有有效数值时返回 `Infinity`。
+ * 使用循环而不是 `Math.min(...values)`，大数组不会爆调用栈。
  *
  * @example
  * getMinNumber([{ n: 1 }, { n: 2 }], 'n') // 1
@@ -111,6 +132,11 @@ export function getMaxNumber(first?: unknown, ...rest: unknown[]): number {
 export function getMinNumber(...numbers: number[]): number
 export function getMinNumber<T>(arr: readonly T[], field?: keyof T): number
 export function getMinNumber(first?: unknown, ...rest: unknown[]): number {
-  const values = collectNumbers(first, rest)
-  return values.length === 0 ? Number.POSITIVE_INFINITY : Math.min(...values)
+  let min = Number.POSITIVE_INFINITY
+  eachNumber(first, rest, value => {
+    if (value < min) {
+      min = value
+    }
+  })
+  return min
 }

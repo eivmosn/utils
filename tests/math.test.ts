@@ -35,6 +35,12 @@ describe('math', () => {
     expect(getMaxNumber([1, undefined, 3] as any[])).toBe(3)
   })
 
+  it('大数组最值不爆调用栈', () => {
+    const large = Array.from({ length: 200_000 }, (_, i) => i % 1000)
+    expect(getMaxNumber(large)).toBe(999)
+    expect(getMinNumber(large)).toBe(0)
+  })
+
   it('空数组边界', () => {
     expect(sum(empty, 'n')).toBe(0)
     expect(avg(empty, 'n')).toBeNaN()

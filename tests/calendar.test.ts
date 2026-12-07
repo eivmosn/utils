@@ -1,6 +1,6 @@
-import type { CalendarDay } from '../src/date'
+import type { CalendarDay } from '../src'
 import { describe, expect, it } from 'vitest'
-import { Calendar, dayjs } from '../src/date'
+import { Calendar, dayjs } from '../src'
 
 function findDay(data: CalendarDay[][], fullDate: string) {
   return data.flat().find(day => day.fullDate === fullDate)
